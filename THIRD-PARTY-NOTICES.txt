@@ -1,0 +1,52 @@
+APK Lab (مختبر APK) — third-party notices / إشعارات الطرف الثالث
+
+No third-party binaries are committed to this repository. Every jar and
+native library below is downloaded at build time by fetch-libs.sh from its
+official repository (Google Maven or Maven Central) and verified against
+the pinned SHA-256 before use. License texts shipped with the app are in
+libs/LICENSE-*.txt.
+
+1) apksig 8.7.3 — APK signing library by Google — Apache License 2.0
+   https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.7.3/apksig-8.7.3.jar
+   SHA-256 c070ed1394629d74641aa0906f60b2ffa1ee77e6366a1f93437f59717b1aeb89
+   License text: libs/LICENSE-apksig.txt
+
+2) MediaPipe Tasks GenAI 0.10.35 — on-device LLM inference by Google —
+   Apache License 2.0. Fetched as the official AAR; classes.jar and
+   jni/arm64-v8a/libllm_inference_engine_jni.so are extracted from it.
+   https://dl.google.com/dl/android/maven2/com/google/mediapipe/tasks-genai/0.10.35/tasks-genai-0.10.35.aar
+   classes.jar SHA-256 e07161692b2abda9b3d34b8a656c33571c01bb4a08c34a8dea430882064f0360
+   libllm_inference_engine_jni.so (arm64-v8a) SHA-256 6fdf70c5ac70a8182fbffd000e00f58ab9d5d2362f1f535657327432b684ea0f
+   License text: libs/LICENSE-mediapipe-guava-protobuf.txt
+   The language model itself is never bundled; the user downloads it
+   manually in-app (Qwen2.5 .task builds by litert-community, Apache-2.0).
+
+3) Guava 27.0.1-android — Google core libraries — Apache License 2.0
+   https://repo1.maven.org/maven2/com/google/guava/guava/27.0.1-android/guava-27.0.1-android.jar
+   SHA-256 caf0955aed29a1e6d149f85cfb625a89161b5cf88e0e246552b7ffa358204e28
+
+4) protobuf-javalite 4.26.1 — Protocol Buffers lite runtime by Google —
+   BSD 3-Clause (see libs/LICENSE-mediapipe-guava-protobuf.txt)
+   https://repo1.maven.org/maven2/com/google/protobuf/protobuf-javalite/4.26.1/protobuf-javalite-4.26.1.jar
+   SHA-256 ae83d2b063988c4565462845269472ddc817117506b6e467a2c3222c96636829
+
+5) smali / baksmali / dexlib2 / util 2.5.2 (org.smali, by Ben Gruver) —
+   BSD 3-Clause. License text: libs/LICENSE-smali-antlr.txt
+   https://repo1.maven.org/maven2/org/smali/smali/2.5.2/smali-2.5.2.jar
+   SHA-256 136c5c4653d6531bd7b6f10f35f8691cb96432e727d30b4d5579826ee01e9419
+   https://repo1.maven.org/maven2/org/smali/baksmali/2.5.2/baksmali-2.5.2.jar
+   SHA-256 1ed236266d7dc4907aade0b19a34f77efac25342b63c8ace52e579039941b389
+   https://repo1.maven.org/maven2/org/smali/dexlib2/2.5.2/dexlib2-2.5.2.jar
+   SHA-256 5a5c8982d8bd7d6e3bb1a0713049e3c78b719ec32b20f6b619885cec30a0dd61
+   https://repo1.maven.org/maven2/org/smali/util/2.5.2/util-2.5.2.jar
+   SHA-256 4f580a9cff3ebb83cb3fd20bec88e37e4f183796ca652732992611620282daea
+
+6) ANTLR runtime 3.5.2 (org.antlr) — BSD 3-Clause
+   https://repo1.maven.org/maven2/org/antlr/antlr-runtime/3.5.2/antlr-runtime-3.5.2.jar
+   SHA-256 ce3fc8ecb10f39e9a3cddcbb2ce350d272d9cd3d0b1e18e6fe73c3b9389c8734
+
+7) JCommander 1.64 (com.beust) — Apache License 2.0
+   https://repo1.maven.org/maven2/com/beust/jcommander/1.64/jcommander-1.64.jar
+   SHA-256 156be736199c990321d9ff77090b199629cfc9865e2d6c13f7cd291bb1641817
+
+Everything else is original Java code by Dev Mishari (MIT, see LICENSE).
