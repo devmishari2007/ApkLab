@@ -6008,7 +6008,16 @@ public class MainActivity extends Activity {
 
     private String activeProvider() {
         String a = prefs.getString("active_provider", "gemini");
-        return isProvider(a) ? a : "gemini";
+        if (!isProvider(a)) a = "gemini";
+        // Free default: when Gemini has no working key (none saved, or
+        // generation already failed e.g. free-tier/billing 403) and a
+        // free provider key exists, prefer Groq then OpenRouter. An
+        // explicit working Gemini choice is never overridden.
+        if ("gemini".equals(a) && !"gen_ok".equals(pState("gemini"))) {
+            if (pHasKey("groq")) return "groq";
+            if (pHasKey("openrouter")) return "openrouter";
+        }
+        return a;
     }
 
     private String convProvider() {

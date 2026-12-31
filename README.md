@@ -69,19 +69,29 @@ for assistant providers with your own API keys.
 ## البناء / Building
 
 المتطلبات: JDK 17 وAndroid SDK (platform 34، build-tools 34). لا Gradle.
-لا توجد ثنائيات في المستودع: `fetch-libs.sh` يجلب كل مكتبة من مصدرها
-الرسمي (Google Maven / Maven Central) ويتحقق من بصمتها SHA-256،
-و`assets/knowledge.pack` تُولَّد من `tools/make_knowledge_pack.py`.
+لا توجد ثنائيات في المستودع. **ضغطة واحدة أول مرة بالنت**:
+`./fetch-deps.sh` ينزّل كل المكتبات والحزم الكبيرة من مصادرها الرسمية
+(Google Maven / Maven Central) مع استئناف عند الانقطاع، ويتحقق من بصمة
+SHA-256 لكل حزمة، ويحفظها محليًا في `libs/` خارج نواتج البناء فلا
+تُحذف بالتنظيف. إعادة تشغيله لا تعيد تنزيل الموجود السليم، وأي فشل
+يظهر برسالة عربية باسم الحزمة وخطوة الإصلاح. **بعدها بناء أوفلاين
+كامل أي وقت** بدون شبكة. `assets/knowledge.pack` تُولَّد محليًا من
+`tools/make_knowledge_pack.py`.
 
 Requirements: JDK 17 and the Android SDK (platform 34, build-tools 34).
-No Gradle. No binaries are committed: `fetch-libs.sh` downloads every
-library from its official repository (Google Maven / Maven Central) and
-verifies its SHA-256, and `assets/knowledge.pack` is generated from
-`tools/make_knowledge_pack.py`.
+No Gradle. No binaries are committed. **One command, once, online**:
+`./fetch-deps.sh` downloads every library from its official repository
+(Google Maven / Maven Central) with resume on interruption, verifies
+each SHA-256, and keeps them locally in `libs/`, outside build output,
+so cleaning never deletes them. Re-running downloads nothing already
+valid, and any failure names the package with the fix step. **After
+that, full offline builds any time.** `assets/knowledge.pack` is
+generated locally by `tools/make_knowledge_pack.py`.
 
 ```sh
 export ANDROID_HOME="$HOME/Android/Sdk"
-./build.sh            # ينتج ApkLab.apk / produces ApkLab.apk
+./fetch-deps.sh       # مرة واحدة بالنت / once, online
+./build.sh --offline  # بعدها دائمًا أوفلاين / offline forever after
 ```
 
 عند أول بناء يولّد السكربت مفتاح توقيع خاصًا بك (`apklab-release.p12`

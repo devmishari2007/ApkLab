@@ -87,6 +87,42 @@ public final class GeminiClient {
         return stored.trim();
     }
 
+    /** True for gemini-3, gemini-3.5-flash-lite, gemini-4... and later. */
+    public static boolean isGemini3Plus(String model) {
+        if (model == null) return false;
+        String m = model.trim().toLowerCase(Locale.US);
+        if (m.startsWith("models/")) m = m.substring("models/".length());
+        Matcher matcher = Pattern.compile("^gemini-(\\d+)").matcher(m);
+        if (!matcher.find()) return false;
+        try {
+            return Integer.parseInt(matcher.group(1)) >= 3;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /**
+     * thinkingConfig for a model generation, or null when unknown.
+     * Gemini 3+: thinkingLevel minimal (Flash-Lite rejects
+     * thinkingBudget=0 with HTTP 400). Gemini 2.5 and older:
+     * thinkingBudget 0. Unknown families: send nothing.
+     */
+    public static JSONObject thinkingConfig(String model) throws Exception {
+        if (model == null) return null;
+        String m = model.trim().toLowerCase(Locale.US);
+        if (m.startsWith("models/")) m = m.substring("models/".length());
+        if (!m.startsWith("gemini-")) return null;
+        if (isGemini3Plus(m)) {
+            return new JSONObject().put("thinkingLevel", "minimal");
+        }
+        return new JSONObject().put("thinkingBudget", 0);
+    }
+
+    /** Payload variants: 0 preferred shape, 1 no thinkingConfig, 2 bare. */
+    public static final int VARIANT_PREFERRED = 0;
+    public static final int VARIANT_NO_THINKING = 1;
+    public static final int VARIANT_BARE = 2;
+
     private static final String[] EXCLUDED = {
             "embedding", "embed", "imagen", "image", "veo", "tts", "audio",
             "live", "robotics", "computer-use", "computer_use", "aqa",
@@ -241,23 +277,32 @@ public final class GeminiClient {
             throw new Exception("لا يوجد نموذج توليد نصي متاح لهذا المفتاح. "
                     + "افحص الاتصال من الإعدادات أو اختر نموذجًا يدويًا");
         }
-        String payload = buildPayload(systemPrompt, history, prompt);
         ApiException lastError = null;
         List<String> tried = new ArrayList<String>();
         for (String model : candidates) {
             tried.add(model);
-            try {
-                String body = request("POST",
-                        BASE + "/models/" + model + ":generateContent", apiKey, payload);
-                return new Result(parseReply(body), model, candidates.get(0));
-            } catch (ApiException e) {
-                lastError = e;
-                if (!shouldTryNextModel(e.code, e.googleMessage + " " + e.googleStatus)
-                        || tried.size() >= candidates.size()) {
-                    throw e;
+            // Request shape depends on the model generation; on HTTP 400
+            // strip thinkingConfig, then generationConfig, same model.
+            for (int variant = VARIANT_PREFERRED; variant <= VARIANT_BARE; variant++) {
+                try {
+                    String payload = buildPayload(model, variant,
+                            systemPrompt, history, prompt);
+                    String body = request("POST",
+                            BASE + "/models/" + model + ":generateContent",
+                            apiKey, payload);
+                    return new Result(parseReply(body), model, candidates.get(0));
+                } catch (ApiException e) {
+                    lastError = e;
+                    if (e.code == 400 && variant < VARIANT_BARE) continue;
+                    break;
                 }
-                // else: model unavailable/restricted — try the next candidate
             }
+            if (!shouldTryNextModel(lastError.code,
+                    lastError.googleMessage + " " + lastError.googleStatus)
+                    || tried.size() >= candidates.size()) {
+                throw lastError;
+            }
+            // else: model unavailable/restricted — try the next candidate
         }
         String note = "\nجرّبنا النماذج: " + join(tried) + " وكلها رفضت الطلب.";
         throw new ApiException(lastError.code, "",
@@ -283,15 +328,35 @@ public final class GeminiClient {
                                       List<Msg> history, String prompt) throws Exception {
         String m = model.trim();
         if (m.startsWith("models/")) m = m.substring("models/".length());
-        String payload = buildPayload(systemPrompt, history, prompt);
-        String body = request("POST", BASE + "/models/" + m + ":generateContent",
-                apiKey, payload);
-        return parseReply(body);
+        ApiException lastError = null;
+        for (int variant = VARIANT_PREFERRED; variant <= VARIANT_BARE; variant++) {
+            try {
+                String payload = buildPayload(m, variant, systemPrompt, history, prompt);
+                String body = request("POST",
+                        BASE + "/models/" + m + ":generateContent", apiKey, payload);
+                return parseReply(body);
+            } catch (ApiException e) {
+                lastError = e;
+                if (e.code != 400 || variant >= VARIANT_BARE) throw e;
+            }
+        }
+        throw lastError;
     }
 
     /** Builds the generateContent JSON payload (system + history + prompt). */
     public static String buildPayload(String systemPrompt, List<Msg> history,
                                       String prompt) throws Exception {
+        return buildPayload(null, VARIANT_BARE, systemPrompt, history, prompt);
+    }
+
+    /**
+     * Payload for one model and ladder variant. Variant 0 adds a
+     * generationConfig with the thinking control of the model's
+     * generation; variant 1 drops thinkingConfig; variant 2 sends no
+     * generationConfig at all (the pre-v2.1 shape).
+     */
+    public static String buildPayload(String model, int variant,
+            String systemPrompt, List<Msg> history, String prompt) throws Exception {
         JSONObject payload = new JSONObject();
         if (systemPrompt != null && systemPrompt.trim().length() > 0) {
             JSONObject sysPart = new JSONObject().put("text", systemPrompt);
@@ -329,6 +394,14 @@ public final class GeminiClient {
         contents.put(new JSONObject().put("role", "user")
                 .put("parts", new JSONArray().put(part)));
         payload.put("contents", contents);
+        if (variant < VARIANT_BARE) {
+            JSONObject gen = new JSONObject();
+            if (variant == VARIANT_PREFERRED) {
+                JSONObject thinking = thinkingConfig(model);
+                if (thinking != null) gen.put("thinkingConfig", thinking);
+            }
+            if (gen.length() > 0) payload.put("generationConfig", gen);
+        }
         return payload.toString();
     }
 
@@ -412,9 +485,11 @@ public final class GeminiClient {
         String low = (msg + " " + status).toLowerCase(Locale.US);
         String ar;
         if (isFreeTierError(low)) {
-            ar = "الطبقة المجانية غير متاحة لمشروع هذا المفتاح (" + code + "). "
-                    + "إنشاء مفتاح جديد في نفس المشروع لن يحلها؛ جرّب مفتاحًا من مشروع آخر "
-                    + "مؤهل، أو فعّل الفوترة/رصيدًا مدفوعًا مسبقًا في AI Studio";
+            ar = "المشكلة في حساب Google لا في التطبيق (" + code + "): "
+                    + "الطبقة المجانية غير متاحة لمشروع هذا المفتاح. "
+                    + "إنشاء مفتاح جديد في نفس المشروع لن يحلها. الخطوة التالية: "
+                    + "فعّل الفوترة/رصيدًا مدفوعًا مسبقًا في AI Studio، أو جرّب مفتاحًا "
+                    + "من مشروع آخر مؤهل، أو استخدم Groq/OpenRouter المجاني من الإعدادات";
         } else if (low.contains("leaked")) {
             ar = "Google أوقف هذا المفتاح لأنه تسرّب (" + code + "). "
                     + "أنشئ مفتاحًا جديدًا من AI Studio ولا تنشره في أي مكان";

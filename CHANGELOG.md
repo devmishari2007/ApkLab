@@ -1,5 +1,27 @@
 # سجل التغييرات / Changelog
 
+## v2.1
+- سورس مكتمل يبني أوفلاين: `./fetch-deps.sh` بضغطة واحدة ينزّل كل
+  المكتبات والحزم الكبيرة مرة واحدة مع استئناف وبصمة SHA-256 لكل حزمة،
+  محفوظة محليًا خارج نواتج البناء، وإعادة تشغيله لا تعيد تنزيل السليم،
+  والفشل يظهر بالعربية باسم الحزمة وخطوة الإصلاح. بعدها
+  `./build.sh --offline` بناء كامل بدون شبكة.
+- Gemini: حقول طلب حسب جيل النموذج (thinkingLevel لجيل 3+،
+  thinkingBudget لجيل 2.5) مع سلّم تراجع عند HTTP 400، وبطاقة عربية
+  واضحة عند 403 فوترة/طبقة مجانية تشرح أن المشكلة حساب Google لا
+  التطبيق مع الخطوة التالية، وGroq/OpenRouter الافتراضي المجاني عند
+  غياب مفتاح Gemini شغال.
+- Complete offline-buildable source: one `./fetch-deps.sh` downloads
+  every library once with resume and per-package SHA-256, kept locally
+  outside build output; re-running fetches nothing already valid, and
+  failures name the package and the fix in Arabic. Then
+  `./build.sh --offline` builds with no network.
+- Gemini: per-generation request fields (thinkingLevel for 3+,
+  thinkingBudget for 2.5) with an HTTP 400 fallback ladder, a clear
+  Arabic billing/free-tier 403 card explaining the Google account —
+  not the app — is the problem, and Groq/OpenRouter as the free
+  default when no working Gemini key exists.
+
 ## v2.0
 - قسم «معلوماتي» في «حول»: Dev Mishari وروابط التواصل وزر GitHub
   لهذا المستودع، بأيقونات ملونة.

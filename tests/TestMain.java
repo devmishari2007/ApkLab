@@ -162,6 +162,32 @@ public class TestMain {
         } catch (Exception e) { blocked = e.getMessage().contains("SAFETY"); }
         check("reply blocked reported", blocked);
 
+        // --- Gemini v2.1: thinking shape per generation + billing card ---
+        check("gemini3plus detect", GeminiClient.isGemini3Plus("gemini-3.5-flash-lite")
+                && GeminiClient.isGemini3Plus("models/gemini-3-flash")
+                && !GeminiClient.isGemini3Plus("gemini-2.5-flash"));
+        String p3 = GeminiClient.buildPayload("gemini-3.5-flash-lite",
+                GeminiClient.VARIANT_PREFERRED, null, history, "سؤال");
+        check("payload gemini3 thinkingLevel", p3.contains("thinkingLevel")
+                && p3.contains("minimal") && !p3.contains("thinkingBudget"));
+        String p25 = GeminiClient.buildPayload("gemini-2.5-flash",
+                GeminiClient.VARIANT_PREFERRED, null, history, "سؤال");
+        check("payload gemini25 thinkingBudget", p25.contains("thinkingBudget")
+                && !p25.contains("thinkingLevel"));
+        String pBare = GeminiClient.buildPayload("gemini-3.5-flash-lite",
+                GeminiClient.VARIANT_BARE, null, history, "سؤال");
+        check("payload bare no generationConfig", !pBare.contains("generationConfig"));
+        String billing = GeminiClient.errorMessage(403,
+                "{\"error\":{\"message\":\"The Gemini API free tier is not available "
+                + "for this project. Please set up billing.\","
+                + "\"status\":\"PERMISSION_DENIED\"}}");
+        check("billing card blames account not app",
+                billing.contains("حساب Google لا في التطبيق")
+                && billing.contains("Groq/OpenRouter")
+                && billing.contains("free tier is not available"));
+        check("billing no model switch", !GeminiClient.shouldTryNextModel(403,
+                "free tier is not available PERMISSION_DENIED"));
+
         // --- project/context helpers ---
         String pid = ContextBuilder.projectId("com.example.app", 42,
                 "ABCDEF0123456789abcdef");

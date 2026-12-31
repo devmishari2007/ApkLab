@@ -7,6 +7,15 @@
 # generated on first build for the builder; keep both out of Git.
 set -euo pipefail
 cd "$(dirname "$0")"
+# Usage: ./build.sh [--offline] [output.apk]
+# --offline: no network at all; libraries must already be in libs/
+# (run ./fetch-deps.sh once online first).
+OFFLINE=""
+ARGS=()
+for a in "$@"; do
+  if [ "$a" = "--offline" ]; then OFFLINE="--offline"; else ARGS+=("$a"); fi
+done
+set -- "${ARGS[@]:-}"
 
 if [ -z "${ANDROID_HOME:-}" ]; then
   if [ -d "$HOME/Android/Sdk" ]; then
@@ -24,11 +33,11 @@ fi
 BT="$ANDROID_HOME/build-tools/34.0.0"
 ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
 OUT="${1:-./ApkLab.apk}"
-VERSION_CODE="${VERSION_CODE:-11}"
-VERSION_NAME="${VERSION_NAME:-2.0}"
+VERSION_CODE="${VERSION_CODE:-12}"
+VERSION_NAME="${VERSION_NAME:-2.1}"
 
 echo "==> Fetching third-party libraries (official sources, hash-checked)"
-./fetch-libs.sh
+./fetch-deps.sh $OFFLINE
 
 echo "==> Generating offline knowledge pack"
 python3 tools/make_knowledge_pack.py
