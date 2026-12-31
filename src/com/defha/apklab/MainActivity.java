@@ -100,6 +100,9 @@ import com.defha.apklab.core.ZipTools;
 import com.defha.apklab.core.InstalledApps;
 import com.defha.apklab.core.Colors;
 import com.defha.apklab.core.AppTheme;
+import com.defha.apklab.core.SourceProjects;
+import com.defha.apklab.core.LibCatalog;
+import com.defha.apklab.core.OnDeviceBuilder;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -150,6 +153,8 @@ public class MainActivity extends Activity {
     private static final int REQ_PICK_DB = 15;
     private static final int REQ_SAVE_CSV = 16;
     private static final int REQ_SAVE_DB = 17;
+    private static final int REQ_PICK_SOURCE_ZIP = 18;
+    private static final int REQ_EXPORT_SOURCE_ZIP = 19;
 
     private final ExecutorService bg = Executors.newCachedThreadPool();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -517,6 +522,8 @@ public class MainActivity extends Activity {
         else if (idx == NavLayout.PAGE_TOOLS) built = buildToolsPage();
         else if (idx == NavLayout.PAGE_SIGNING) built = buildSigningPage();
         else if (idx == NavLayout.PAGE_SETTINGS) built = buildSettingsPage();
+        else if (idx == NavLayout.PAGE_SOURCE) built = buildSourcePage();
+        else if (idx == NavLayout.PAGE_LIBS) built = buildLibsPage();
         else return;
         ViewGroup parent = (ViewGroup) pages.get(idx).getParent();
         int at = parent.indexOfChild(pages.get(idx));
@@ -551,6 +558,8 @@ public class MainActivity extends Activity {
         if (idx == NavLayout.PAGE_PROJECTS) refreshProjects();
         if (idx == NavLayout.PAGE_DEVICE) loadInstalledApps();
         if (idx == NavLayout.PAGE_SETTINGS) refreshSettingsList();
+        if (idx == NavLayout.PAGE_SOURCE) refreshSourcePage();
+        if (idx == NavLayout.PAGE_LIBS) refreshLibsPage();
     }
 
     // ================= Projects list =================
@@ -1997,6 +2006,8 @@ public class MainActivity extends Activity {
         if ("appearance".equals(id)) return "🎨";
         if ("settings".equals(id)) return "⚙";
         if ("about".equals(id)) return "ℹ";
+        if ("source".equals(id)) return "🧩";
+        if ("libs".equals(id)) return "⬇";
         return "•";
     }
 
@@ -10348,6 +10359,10 @@ public class MainActivity extends Activity {
             openSettingsCategory("about");
         } else if ("knowledge".equals(id)) {
             openSettingsCategory("offline");
+        } else if ("source".equals(id)) {
+            showPage(NavLayout.PAGE_SOURCE);
+        } else if ("libs".equals(id)) {
+            showPage(NavLayout.PAGE_LIBS);
         } else if ("conversations".equals(id)) {
             openConversationsDrawer();
         }
@@ -13059,6 +13074,30 @@ public class MainActivity extends Activity {
                 if (pendingSigned != null) copyFileToUri(pendingSigned, uri,
                         "حُفظ APK الموقّع");
                 break;
+            case REQ_PICK_SOURCE_ZIP:
+                importSourceZip(uri);
+                break;
+            case REQ_EXPORT_SOURCE_ZIP: {
+                final File exportDir = pendingExportDir;
+                bg.execute(new Runnable() {
+                    public void run() {
+                        try {
+                            java.io.OutputStream os =
+                                    getContentResolver().openOutputStream(uri);
+                            SourceProjects.exportZip(exportDir, os);
+                            os.close();
+                            toast("صُدّر ZIP المعدّل");
+                        } catch (final Exception e) {
+                            runOnUiThread(new Runnable() {
+                                public void run() {
+                                    errorDialog("فشل تصدير ZIP", err(e));
+                                }
+                            });
+                        }
+                    }
+                });
+                break;
+            }
             case REQ_PICK_DB:
                 copyPickedToCache(uri, "picked.db", new FileCallback() {
                     public void done(File f, String name) {
@@ -13455,6 +13494,643 @@ public class MainActivity extends Activity {
         in.close();
         return TextTools.toHex(md.digest());
     }
+
+    // ================= Source projects + library downloads + on-device build (v2.2) =================
+    private LinearLayout sourceCol;
+    private LinearLayout libsCol;
+    private File currentSourceDir;
+    private String currentSourceName;
+    private File pendingExportDir;
+    private String lastBuildLog = "";
+    private File lastBuiltApk;
+
+    private File sourceProjectsDir() {
+        File base = getExternalFilesDir(null);
+        if (base == null) base = getFilesDir();
+        File d = new File(base, "source-projects");
+        d.mkdirs();
+        return d;
+    }
+
+    private File libraryDownloadsDir() {
+        File base = getExternalFilesDir(null);
+        if (base == null) base = getFilesDir();
+        File d = new File(base, "library-downloads");
+        d.mkdirs();
+        return d;
+    }
+
+    private void errorDialog(String title, final String detail) {
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(detail)
+                .setPositiveButton("حسنًا", null)
+                .setNeutralButton("نسخ التفاصيل",
+                        new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                copyText(detail);
+                                toast("نُسخت التفاصيل");
+                            }
+                        })
+                .show();
+    }
+
+    private View buildSourcePage() {
+        LinearLayout col = pageColumn();
+        sourceCol = new LinearLayout(this);
+        sourceCol.setOrientation(LinearLayout.VERTICAL);
+        col.addView(sourceCol);
+        refreshSourcePage();
+        return scroll(col);
+    }
+
+    private void refreshSourcePage() {
+        if (sourceCol == null) return;
+        sourceCol.removeAllViews();
+        if (currentSourceDir != null && currentSourceDir.exists()) {
+            buildSourceDetail(sourceCol);
+            return;
+        }
+        sourceCol.addView(title("مشاريع السورس"));
+        sourceCol.addView(body("اجلب ملف سورس ZIP، حرّره، وابنِ APK كاملًا على هاتفك. "
+                + "المشاريع محفوظة هنا: " + sourceProjectsDir().getAbsolutePath()));
+        sourceCol.addView(btn("+ استيراد سورس ZIP", true,
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        pickFile(REQ_PICK_SOURCE_ZIP, "application/zip");
+                    }
+                }));
+        sourceCol.addView(btn("تحميلات المكتبات وأدوات البناء", false,
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        showPage(NavLayout.PAGE_LIBS);
+                    }
+                }));
+        File[] kids = sourceProjectsDir().listFiles();
+        boolean any = false;
+        if (kids != null) {
+            java.util.Arrays.sort(kids);
+            for (final File k : kids) {
+                if (!k.isDirectory()) continue;
+                any = true;
+                final String name = prefs.getString("srcname_" + k.getName(), k.getName());
+                final SourceProjects.Project p =
+                        SourceProjects.describe(SourceProjects.projectRoot(k), name);
+                LinearLayout c = card();
+                TextView t = body(name);
+                t.setTextColor(INK);
+                t.setTypeface(Typeface.DEFAULT_BOLD);
+                c.addView(t);
+                c.addView(body(p.type + " • " + p.fileCount + " ملفًا • "
+                        + humanSize(p.totalBytes)));
+                if (!p.buildFiles.isEmpty()) {
+                    c.addView(body("ملفات البناء: " + join(p.buildFiles, "، ")));
+                }
+                c.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        currentSourceDir = k;
+                        currentSourceName = name;
+                        refreshSourcePage();
+                    }
+                });
+                sourceCol.addView(c);
+            }
+        }
+        if (!any) {
+            sourceCol.addView(body("لا مشاريع سورس بعد — استورد ZIP مشروعك الأول."));
+        }
+    }
+
+    private void buildSourceDetail(LinearLayout col) {
+        final File root = SourceProjects.projectRoot(currentSourceDir);
+        final SourceProjects.Project p =
+                SourceProjects.describe(root, currentSourceName);
+        LinearLayout head = row();
+        head.addView(smallBtn("‹ المشاريع", new View.OnClickListener() {
+            public void onClick(View v) {
+                currentSourceDir = null;
+                refreshSourcePage();
+            }
+        }));
+        TextView t = title(currentSourceName);
+        head.addView(t, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        col.addView(head);
+        col.addView(body(p.type + " • " + p.fileCount + " ملفًا • "
+                + humanSize(p.totalBytes) + "\n" + root.getAbsolutePath()));
+        col.addView(btn("🔨 بناء APK على الهاتف", true,
+                new View.OnClickListener() {
+                    public void onClick(View v) { buildCurrentSource(root); }
+                }));
+        if (lastBuiltApk != null && lastBuiltApk.exists()) {
+            col.addView(btn("تثبيت آخر APK مبني (" + humanSize(lastBuiltApk.length()) + ")",
+                    false, new View.OnClickListener() {
+                        public void onClick(View v) { installApk(lastBuiltApk); }
+                    }));
+        }
+        if (lastBuildLog.length() > 0) {
+            col.addView(sectionLabel("سجل البناء"));
+            col.addView(mono(lastBuildLog));
+            LinearLayout r = row();
+            Button copy = smallBtn("نسخ السجل", new View.OnClickListener() {
+                public void onClick(View v) {
+                    copyText(lastBuildLog);
+                    toast("نُسخ سجل البناء");
+                }
+            });
+            copy.setLayoutParams(weight1());
+            r.addView(copy);
+            Button ask = smallBtn("اسأل الذكاء عن الخطأ", new View.OnClickListener() {
+                public void onClick(View v) {
+                    askInChat(null, "سجل بناء", lastBuildLog,
+                            "هذا سجل بناء APK على الهاتف. اشرح الخطأ واقترح إصلاحًا محددًا للملفات.",
+                            false);
+                }
+            });
+            ask.setLayoutParams(weight1());
+            r.addView(ask);
+            col.addView(r);
+        }
+        LinearLayout actions = row();
+        Button rename = smallBtn("إعادة تسمية", new View.OnClickListener() {
+            public void onClick(View v) { renameSourceProject(); }
+        });
+        rename.setLayoutParams(weight1());
+        actions.addView(rename);
+        Button export = smallBtn("تصدير ZIP", new View.OnClickListener() {
+            public void onClick(View v) {
+                pendingExportDir = root;
+                createDocument(REQ_EXPORT_SOURCE_ZIP,
+                        currentSourceName + ".zip", "application/zip");
+            }
+        });
+        export.setLayoutParams(weight1());
+        actions.addView(export);
+        Button del = smallBtn("حذف", new View.OnClickListener() {
+            public void onClick(View v) {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("حذف المشروع؟")
+                        .setMessage("سيُحذف «" + currentSourceName + "» وملفاته من التطبيق.")
+                        .setPositiveButton("حذف",
+                                new android.content.DialogInterface.OnClickListener() {
+                                    public void onClick(android.content.DialogInterface d, int w) {
+                                        SourceProjects.deleteRecursively(currentSourceDir);
+                                        currentSourceDir = null;
+                                        refreshSourcePage();
+                                    }
+                                })
+                        .setNegativeButton("إلغاء", null)
+                        .show();
+            }
+        });
+        del.setLayoutParams(weight1());
+        actions.addView(del);
+        col.addView(actions);
+
+        // attach downloaded libraries into project libs/
+        List<File> downloaded = downloadedLibraryFiles();
+        if (!downloaded.isEmpty()) {
+            col.addView(sectionLabel("ربط مكتبة منزّلة بالمشروع"));
+            for (final File lib : downloaded) {
+                LinearLayout r = row();
+                TextView lt = body(lib.getName() + " • " + humanSize(lib.length()));
+                r.addView(lt, new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                r.addView(smallBtn("نسخ إلى libs", new View.OnClickListener() {
+                    public void onClick(View v) {
+                        try {
+                            File dst = new File(root, "libs/" + lib.getName());
+                            SourceProjects.copyFile(lib, dst);
+                            toast("نُسخت إلى libs/" + lib.getName());
+                            refreshSourcePage();
+                        } catch (Exception e) {
+                            errorDialog("تعذّر نسخ المكتبة", err(e));
+                        }
+                    }
+                }));
+                col.addView(r);
+            }
+        }
+
+        col.addView(sectionLabel("ملفات المشروع"));
+        final EditText search = input("ابحث في الملفات…", false, false);
+        col.addView(search);
+        final LinearLayout treeCol = new LinearLayout(this);
+        treeCol.setOrientation(LinearLayout.VERTICAL);
+        col.addView(treeCol);
+        final Runnable renderTree = new Runnable() {
+            public void run() {
+                treeCol.removeAllViews();
+                List<String> rels = SourceProjects.search(root,
+                        search.getText().toString());
+                int shown = 0;
+                for (final String rel : rels) {
+                    if (++shown > 400) {
+                        treeCol.addView(body("…والمزيد، ضيّق البحث"));
+                        break;
+                    }
+                    int depth = rel.split("/").length - 1;
+                    StringBuilder indent = new StringBuilder();
+                    for (int i = 0; i < depth; i++) indent.append("    ");
+                    TextView tv = body(indent.toString() + rel);
+                    tv.setTextColor(SourceProjects.isTextFile(rel) ? INK : GRAY);
+                    tv.setSingleLine(true);
+                    tv.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+                    if (SourceProjects.isTextFile(rel)) {
+                        tv.setOnClickListener(new View.OnClickListener() {
+                            public void onClick(View v) {
+                                openSourceEditor(root, rel);
+                            }
+                        });
+                    }
+                    treeCol.addView(tv);
+                }
+                if (rels.isEmpty()) treeCol.addView(body("لا ملفات مطابقة"));
+            }
+        };
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+                renderTree.run();
+            }
+            public void afterTextChanged(Editable s) {}
+        });
+        renderTree.run();
+    }
+
+    private void openSourceEditor(final File root, final String rel) {
+        final File f = new File(root, rel);
+        if (f.length() > 2 * 1024 * 1024) {
+            errorDialog("ملف كبير", "الملف أكبر من 2MB، التحرير هنا للملفات النصية الأصغر.");
+            return;
+        }
+        final String text;
+        try {
+            byte[] data = new byte[(int) f.length()];
+            java.io.InputStream in = new java.io.FileInputStream(f);
+            int n = 0, r;
+            while (n < data.length && (r = in.read(data, n, data.length - n)) > 0) n += r;
+            in.close();
+            text = new String(data, 0, n, "UTF-8");
+        } catch (Exception e) {
+            errorDialog("تعذّرت قراءة الملف", err(e));
+            return;
+        }
+        sourceCol.removeAllViews();
+        LinearLayout head = row();
+        head.addView(smallBtn("‹ رجوع", new View.OnClickListener() {
+            public void onClick(View v) { refreshSourcePage(); }
+        }));
+        TextView t = title(rel);
+        t.setTextSize(15 * fontScale);
+        head.addView(t, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        sourceCol.addView(head);
+        final EditText editor = input("", true, false);
+        editor.setText(text);
+        editor.setTypeface(Typeface.MONOSPACE);
+        editor.setTextSize(13);
+        editor.setMinLines(18);
+        editor.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        sourceCol.addView(editor);
+        sourceCol.addView(btn("حفظ", true, new View.OnClickListener() {
+            public void onClick(View v) {
+                try {
+                    java.io.OutputStream os = new java.io.FileOutputStream(f);
+                    os.write(editor.getText().toString().getBytes("UTF-8"));
+                    os.close();
+                    toast("حُفظ " + rel);
+                    refreshSourcePage();
+                } catch (Exception e) {
+                    errorDialog("تعذّر الحفظ", err(e));
+                }
+            }
+        }));
+    }
+
+    private void renameSourceProject() {
+        final EditText et = input("الاسم الجديد", false, false);
+        et.setText(currentSourceName);
+        new AlertDialog.Builder(this)
+                .setTitle("إعادة تسمية المشروع")
+                .setView(et)
+                .setPositiveButton("حفظ",
+                        new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                String name = et.getText().toString().trim();
+                                if (name.length() == 0) return;
+                                prefs.edit().putString(
+                                        "srcname_" + currentSourceDir.getName(), name).apply();
+                                currentSourceName = name;
+                                refreshSourcePage();
+                            }
+                        })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void importSourceZip(final Uri uri) {
+        toast("جارٍ استيراد السورس…");
+        bg.execute(new Runnable() {
+            public void run() {
+                try {
+                    String display = sourceDisplayName(uri);
+                    String base = display == null ? "مشروع سورس"
+                            : display.replaceAll("(?i)\\.zip$", "");
+                    String id = "src" + System.currentTimeMillis();
+                    File dir = new File(sourceProjectsDir(), id);
+                    java.io.InputStream in = getContentResolver().openInputStream(uri);
+                    if (in == null) throw new Exception("تعذّر فتح الملف");
+                    SourceProjects.extractSafely(in, dir);
+                    prefs.edit().putString("srcname_" + id, base).apply();
+                    final String name = base;
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            currentSourceDir = new File(sourceProjectsDir(), id);
+                            currentSourceName = name;
+                            showPage(NavLayout.PAGE_SOURCE);
+                            refreshSourcePage();
+                            toast("استُورد «" + name + "»");
+                        }
+                    });
+                } catch (final Exception e) {
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            errorDialog("فشل استيراد السورس", err(e));
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    private String sourceDisplayName(Uri uri) {
+        try {
+            android.database.Cursor c = getContentResolver().query(uri,
+                    new String[]{android.provider.OpenableColumns.DISPLAY_NAME},
+                    null, null, null);
+            if (c != null && c.moveToFirst()) {
+                String n = c.getString(0);
+                c.close();
+                return n;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private List<File> downloadedLibraryFiles() {
+        List<File> out = new ArrayList<File>();
+        File[] kids = libraryDownloadsDir().listFiles();
+        if (kids != null) {
+            for (File k : kids) {
+                String n = k.getName().toLowerCase();
+                if (k.isFile() && (n.endsWith(".jar") || n.endsWith(".aar"))) {
+                    out.add(k);
+                }
+            }
+        }
+        return out;
+    }
+
+    private View buildLibsPage() {
+        LinearLayout col = pageColumn();
+        libsCol = new LinearLayout(this);
+        libsCol.setOrientation(LinearLayout.VERTICAL);
+        col.addView(libsCol);
+        refreshLibsPage();
+        return scroll(col);
+    }
+
+    private void refreshLibsPage() {
+        if (libsCol == null) return;
+        libsCol.removeAllViews();
+        libsCol.addView(title("تحميلات المكتبات"));
+        libsCol.addView(body("مكتبات وأدوات بناء من مصادرها الرسمية، الحجم والبصمة قبل الضغط، "
+                + "ولا تنزيل تلقائي. التخزين الدائم: "
+                + libraryDownloadsDir().getAbsolutePath()
+                + "\nلبناء APK على الهاتف تحتاج: مترجم Java وandroid.jar من هنا "
+                + "(aapt2 وD8 مضمّنان بالتطبيق)."));
+        final EditText urlInput = input("رابط مباشر لمكتبة JAR/AAR/ZIP…", false, false);
+        libsCol.addView(urlInput);
+        libsCol.addView(btn("تنزيل من الرابط", false, new View.OnClickListener() {
+            public void onClick(View v) {
+                try {
+                    LibCatalog.Entry e = LibCatalog.customEntry(
+                            urlInput.getText().toString());
+                    downloadLibrary(e);
+                } catch (Exception ex) {
+                    errorDialog("رابط غير صالح", err(ex));
+                }
+            }
+        }));
+        String lastKind = "";
+        for (final LibCatalog.Entry e : LibCatalog.catalog()) {
+            if (!e.kind.equals(lastKind)) {
+                lastKind = e.kind;
+                libsCol.addView(sectionLabel(
+                        "أداة بناء".equals(e.kind) ? "أدوات البناء" : "المكتبات"));
+            }
+            final File have = LibCatalog.downloadedFile(e, libraryDownloadsDir());
+            LinearLayout c = card();
+            TextView t = body(e.name + " " + e.version);
+            t.setTextColor(INK);
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            c.addView(t);
+            c.addView(body("الحجم: " + (e.size > 0 ? humanSize(e.size)
+                    + " (" + e.size + " بايت)" : "غير معروف")
+                    + " • المصدر: " + e.source));
+            if (e.sha256 != null) {
+                TextView sha = mono("SHA-256: " + e.sha256);
+                sha.setTextSize(10);
+                c.addView(sha);
+            }
+            if (have != null) {
+                c.addView(body("✓ منزّلة: " + have.getAbsolutePath()));
+                c.addView(smallBtn("حذف", new View.OnClickListener() {
+                    public void onClick(View v) {
+                        have.delete();
+                        refreshLibsPage();
+                    }
+                }));
+            } else {
+                final TextView status = body("");
+                c.addView(status);
+                c.addView(btn("تنزيل " + humanSize(e.size), true,
+                        new View.OnClickListener() {
+                            public void onClick(View v) {
+                                downloadLibrary(e, status);
+                            }
+                        }));
+            }
+            libsCol.addView(c);
+        }
+    }
+
+    private void downloadLibrary(final LibCatalog.Entry e) {
+        downloadLibrary(e, null);
+    }
+
+    private void downloadLibrary(final LibCatalog.Entry e, final TextView status) {
+        if (status != null) status.setText("جارٍ التنزيل…");
+        bg.execute(new Runnable() {
+            public void run() {
+                try {
+                    final File f = LibCatalog.download(e, libraryDownloadsDir(),
+                            new LibCatalog.Progress() {
+                                public void onProgress(final long done, final long total) {
+                                    if (status == null) return;
+                                    runOnUiThread(new Runnable() {
+                                        public void run() {
+                                            status.setText("جارٍ التنزيل: "
+                                                    + humanSize(done)
+                                                    + (total > 0 ? " / " + humanSize(total)
+                                                            + " (" + (done * 100 / total) + "%)" : ""));
+                                        }
+                                    });
+                                }
+                            });
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            toast("تم تنزيل " + e.name);
+                            refreshLibsPage();
+                        }
+                    });
+                } catch (final Exception ex) {
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (status != null) status.setText("فشل التنزيل — اضغط مجددًا للاستئناف");
+                            errorDialog("فشل تنزيل «" + e.name + "»", err(ex));
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    private void installApk(File apk) {
+        try {
+            File cached = new File(getCacheDir(), apk.getName());
+            SourceProjects.copyFile(apk, cached);
+            Uri uri = androidxFileUri(cached);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            errorDialog("تعذّر فتح المثبّت", err(e)
+                    + "\nالملف موجود هنا: " + apk.getAbsolutePath());
+        }
+    }
+
+    private void buildCurrentSource(final File root) {
+        final LibCatalog.Entry ecjE = LibCatalog.byId("ecj");
+        final LibCatalog.Entry platE = LibCatalog.byId("android-jar");
+        final File ecj = LibCatalog.downloadedFile(ecjE, libraryDownloadsDir());
+        final File androidJar = LibCatalog.downloadedFile(platE, libraryDownloadsDir());
+        if (ecj == null || androidJar == null) {
+            new AlertDialog.Builder(this)
+                    .setTitle("أدوات البناء ناقصة")
+                    .setMessage("لبناء APK على الهاتف نزّل أولًا من قسم تحميلات المكتبات:\n"
+                            + (ecj == null ? "• مترجم Java (ECJ) — " + humanSize(ecjE.size) + "\n" : "")
+                            + (androidJar == null ? "• android.jar — " + humanSize(platE.size) + "\n" : "")
+                            + "aapt2 وD8 مضمّنان بالتطبيق. بعد التنزيل يبني أوفلاين.")
+                    .setPositiveButton("فتح التحميلات",
+                            new android.content.DialogInterface.OnClickListener() {
+                                public void onClick(android.content.DialogInterface d, int w) {
+                                    showPage(NavLayout.PAGE_LIBS);
+                                }
+                            })
+                    .setNegativeButton("إلغاء", null)
+                    .show();
+            return;
+        }
+        lastBuildLog = "بدأ البناء…\n";
+        refreshSourcePage();
+        bg.execute(new Runnable() {
+            public void run() {
+                final StringBuilder log = new StringBuilder();
+                try {
+                    OnDeviceBuilder.Tools t = new OnDeviceBuilder.Tools();
+                    t.aapt2 = new File(getApplicationInfo().nativeLibraryDir,
+                            "libaapt2.so");
+                    if (!t.aapt2.exists()) {
+                        throw new Exception("aapt2 المضمّن غير موجود بمعمارية جهازك");
+                    }
+                    t.aapt2.setExecutable(true);
+                    File d8 = new File(getFilesDir(), "d8-dex.zip");
+                    if (!d8.exists() || d8.length() == 0) {
+                        java.io.InputStream in = getAssets().open("d8-dex.zip");
+                        java.io.OutputStream os = new java.io.FileOutputStream(d8);
+                        byte[] buf = new byte[65536];
+                        int r;
+                        while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
+                        in.close();
+                        os.close();
+                    }
+                    t.d8Dex = d8;
+                    t.ecjJar = ecj;
+                    t.androidJar = androidJar;
+                    t.workDir = new File(getFilesDir(), "build-tools");
+                    // dedicated persistent build key inside the app
+                    File ksFile = new File(getFilesDir(), "build-key.p12");
+                    String pass = prefs.getString("build_key_pass", null);
+                    if (pass == null) {
+                        pass = java.util.UUID.randomUUID().toString();
+                        prefs.edit().putString("build_key_pass", pass).apply();
+                    }
+                    if (!ksFile.exists()) {
+                        CertGen.createKeystore(ksFile, "apklab-build",
+                                "APK Lab Build", pass.toCharArray(),
+                                pass.toCharArray());
+                    }
+                    java.security.KeyStore ks = CertGen.loadKeystore(
+                            ksFile, pass.toCharArray());
+                    java.security.PrivateKey key = CertGen.getPrivateKey(
+                            ks, "apklab-build", pass.toCharArray());
+                    java.security.cert.X509Certificate cert =
+                            CertGen.getCertificate(ks, "apklab-build");
+                    final File out = OnDeviceBuilder.build(
+                            MainActivity.this, root, t,
+                            downloadedLibraryFiles(), key, cert,
+                            new OnDeviceBuilder.Log() {
+                                public void line(String s) {
+                                    log.append(s).append('\n');
+                                }
+                            });
+                    lastBuildLog = log.toString();
+                    lastBuiltApk = out;
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            refreshSourcePage();
+                            toast("تم بناء APK: " + humanSize(out.length()));
+                        }
+                    });
+                } catch (final OnDeviceBuilder.BuildException be) {
+                    lastBuildLog = log.toString()
+                            + "\n✗ توقف عند مرحلة: " + be.stage
+                            + "\n" + be.getMessage();
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            refreshSourcePage();
+                            errorDialog("فشل البناء عند: " + be.stage,
+                                    be.getMessage());
+                        }
+                    });
+                } catch (final Exception e) {
+                    lastBuildLog = log.toString() + "\n✗ " + err(e);
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            refreshSourcePage();
+                            errorDialog("فشل البناء", err(e));
+                        }
+                    });
+                }
+            }
+        });
+    }
+
 
     private static String humanSize(long bytes) {
         if (bytes < 1024) return bytes + " B";

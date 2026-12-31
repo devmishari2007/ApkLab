@@ -6,6 +6,8 @@ import com.defha.apklab.core.ProviderClient;
 import com.defha.apklab.core.Signing;
 import com.defha.apklab.core.TextTools;
 import com.defha.apklab.core.ZipTools;
+import com.defha.apklab.core.SourceProjects;
+import com.defha.apklab.core.LibCatalog;
 import java.io.File;
 import java.security.KeyStore;
 import java.security.PrivateKey;
@@ -1896,6 +1898,63 @@ public class TestMain {
                                             .asList("a", "c"))));
         }
 
+
+        // --- v2.2 source projects + library catalog ---
+        check("zip-slip rejected", SourceProjects.safeRelPath("../evil.java") == null);
+        check("absolute path rejected", SourceProjects.safeRelPath("/etc/passwd") == null);
+        check("drive path rejected", SourceProjects.safeRelPath("C:/evil") == null);
+        check("clean path kept", "app/src/Main.java".equals(
+                SourceProjects.safeRelPath("app/src/Main.java")));
+        {
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(bos);
+            z.putNextEntry(new java.util.zip.ZipEntry("MyApp/AndroidManifest.xml"));
+            z.write("<manifest package=\"com.example.myapp\"/>".getBytes("UTF-8"));
+            z.closeEntry();
+            z.putNextEntry(new java.util.zip.ZipEntry("MyApp/src/Main.java"));
+            z.write("class Main {}".getBytes("UTF-8"));
+            z.closeEntry();
+            z.finish(); z.close();
+            File dest = new File(workDir, "srcproj");
+            SourceProjects.extractSafely(
+                    new java.io.ByteArrayInputStream(bos.toByteArray()), dest);
+            File root = SourceProjects.projectRoot(dest);
+            SourceProjects.Project sp = SourceProjects.describe(root, "MyApp");
+            check("source type android", "Android".equals(sp.type));
+            check("source tree", SourceProjects.tree(root).size() == 2);
+            check("source search", SourceProjects.search(root, "main.java").size() == 1);
+            check("manifest found", SourceProjects.findManifest(root) != null);
+            java.io.ByteArrayOutputStream exp = new java.io.ByteArrayOutputStream();
+            SourceProjects.exportZip(root, exp);
+            check("source export zip", exp.size() > 0);
+        }
+        {
+            boolean bomb = false;
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(bos);
+            z.putNextEntry(new java.util.zip.ZipEntry("../escape.txt"));
+            z.write(1); z.closeEntry(); z.finish(); z.close();
+            try {
+                SourceProjects.extractSafely(new java.io.ByteArrayInputStream(
+                        bos.toByteArray()), new File(workDir, "evilproj"));
+            } catch (Exception e) { bomb = true; }
+            check("zip-slip extract blocked", bomb);
+        }
+        check("catalog has ecj tool", LibCatalog.byId("ecj") != null
+                && LibCatalog.byId("ecj").size > 0
+                && LibCatalog.byId("ecj").sha256 != null);
+        check("catalog has android.jar", LibCatalog.byId("android-jar") != null);
+        check("catalog entries sized+hashed", LibCatalog.catalog().stream()
+                .allMatch(e -> e.size > 0 && e.sha256 != null
+                        && e.url.startsWith("https://")));
+        check("custom lib url ok", LibCatalog.customEntry(
+                "https://example.com/lib-1.0.jar").fileName.equals("lib-1.0.jar"));
+        {
+            boolean bad = false;
+            try { LibCatalog.customEntry("https://example.com/evil.exe"); }
+            catch (Exception e) { bad = true; }
+            check("custom lib exe rejected", bad);
+        }
         System.out.println("ALL " + passed + " TESTS PASSED");
     }
 

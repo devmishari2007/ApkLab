@@ -29,11 +29,14 @@ public final class NavLayout {
     public static final int PAGE_TOOLS = 3;
     public static final int PAGE_SIGNING = 4;
     public static final int PAGE_SETTINGS = 5;
-    public static final int PAGE_COUNT = 6;
+    public static final int PAGE_SOURCE = 6;
+    public static final int PAGE_LIBS = 7;
+    public static final int PAGE_COUNT = 8;
 
     /** Which bottom tab highlights for a page. */
     public static int tabForPage(int page) {
-        if (page == PAGE_SIGNING || page == PAGE_SETTINGS) return TAB_MORE;
+        if (page == PAGE_SIGNING || page == PAGE_SETTINGS
+                || page == PAGE_SOURCE || page == PAGE_LIBS) return TAB_MORE;
         if (page < TAB_HOME || page > TAB_TOOLS) return TAB_HOME;
         return page;
     }
@@ -50,6 +53,8 @@ public final class NavLayout {
     /** Drawer groups: {group, id, label, id, label, ...} */
     public static final String[][] DRAWER_GROUPS = {
             {"العمل", "projects", "مشاريعي", "device", "تطبيقات الجهاز",
+                    "source", "مشاريع السورس وبناء APK",
+                    "libs", "تحميلات المكتبات",
                     "signing", "التوقيع", "conversations", "المحادثات"},
             {"الأدوات", "tools", "كل الأدوات", "color", "محول الألوان",
                     "web", "متصفح ويب", "activity", "النشاط الحالي",

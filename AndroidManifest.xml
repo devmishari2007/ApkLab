@@ -4,6 +4,8 @@
 
     <!-- Only for the AI assistant providers, with the user's own API keys. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Installing APKs the user builds on-device from their source. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Package visibility (Android 11+): launcher-visible apps only,
          for the installed-apps section. No QUERY_ALL_PACKAGES. -->

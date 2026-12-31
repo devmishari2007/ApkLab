@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 # Build ApkLab.apk without Gradle, using Android build-tools directly.
-# Third-party libraries are downloaded from their official repositories
-# and hash-verified by fetch-libs.sh; assets/knowledge.pack is generated
-# from tools/make_knowledge_pack.py. No binaries are committed.
-# Signing key: apklab-release.p12 + signing.properties in this folder,
-# generated on first build for the builder; keep both out of Git.
+# Requirements: JDK 17, Android SDK platforms;android-34 + build-tools;34.0.0
+# Signing key: apklab-release.p12 + signing.properties in this folder
+# (kept out of the source zip; back them up to sign future updates).
 set -euo pipefail
 cd "$(dirname "$0")"
 # Usage: ./build.sh [--offline] [output.apk]
@@ -18,9 +16,7 @@ done
 set -- "${ARGS[@]:-}"
 
 if [ -z "${ANDROID_HOME:-}" ]; then
-  if [ -d "$HOME/Android/Sdk" ]; then
-    ANDROID_HOME="$HOME/Android/Sdk"
-  elif [ -d "$HOME/workspace/android-toolchain/sdk" ]; then
+  if [ -d "$HOME/workspace/android-toolchain/sdk" ]; then
     ANDROID_HOME="$HOME/workspace/android-toolchain/sdk"
   else
     ANDROID_HOME=/opt/android-sdk
@@ -32,26 +28,29 @@ if [ -x "$HOME/workspace/android-toolchain/jdk/bin/java" ]; then
 fi
 BT="$ANDROID_HOME/build-tools/34.0.0"
 ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
-OUT="${1:-./ApkLab.apk}"
-VERSION_CODE="${VERSION_CODE:-12}"
-VERSION_NAME="${VERSION_NAME:-2.1}"
+OUT="${1:-$HOME/workspace/your_files/apklab/ApkLab-v2.2.apk}"
+VERSION_CODE="${VERSION_CODE:-13}"
+VERSION_NAME="${VERSION_NAME:-2.2}"
 
-echo "==> Fetching third-party libraries (official sources, hash-checked)"
+echo "==> Checking libraries (fetch-deps; cached = no download)"
 ./fetch-deps.sh $OFFLINE
-
-echo "==> Generating offline knowledge pack"
-python3 tools/make_knowledge_pack.py
 
 mkdir -p build/classes build/gen build/dex "$(dirname "$OUT")"
 rm -rf build/classes build/dex
 mkdir -p build/classes build/dex
 
+echo "==> Dexing D8 tool into assets (on-device builder)"
+mkdir -p assets
+"$BT/d8" --min-api 26 --output assets/d8-dex.zip libs/r8-8.7.18.jar
+
 echo "==> Compiling resources"
 "$BT/aapt2" compile --dir res -o build/res.zip
 
 echo "==> Linking APK"
+ASSETS_ARG=""
+if [ -d assets ]; then ASSETS_ARG="-A assets"; fi
 "$BT/aapt2" link -o build/unsigned.apk \
-  -I "$ANDROID_JAR" -A assets \
+  -I "$ANDROID_JAR" $ASSETS_ARG \
   --manifest AndroidManifest.xml \
   --java build/gen \
   --min-sdk-version 26 \
@@ -82,15 +81,19 @@ echo "==> Dexing (app + apksig + MediaPipe + smali/baksmali/dexlib2)"
 
 echo "==> Adding dex files + native LLM engine (arm64-v8a)"
 python3 - <<'PY'
-import zipfile, shutil, glob
+import zipfile, shutil, glob, os
 shutil.copy('build/unsigned.apk', 'build/with-dex.apk')
 with zipfile.ZipFile('build/with-dex.apk', 'a', zipfile.ZIP_DEFLATED) as z:
     for dex in sorted(glob.glob('build/dex/classes*.dex')):
-        z.write(dex, dex.split('/')[-1])
-    # MediaPipe LLM inference engine; the model itself is downloaded
-    # manually by the user in-app and is NOT bundled.
+        z.write(dex, os.path.basename(dex))
+    # MediaPipe LLM inference engine; model itself is downloaded manually
+    # by the user in-app and is NOT bundled.
     z.write('libs/jni/arm64-v8a/libllm_inference_engine_jni.so',
             'lib/arm64-v8a/libllm_inference_engine_jni.so')
+    # aapt2 arm64 as a native lib: the only place Android lets an app
+    # execute a bundled binary from (nativeLibraryDir).
+    z.write('libs/jni/arm64-v8a/libaapt2.so',
+            'lib/arm64-v8a/libaapt2.so')
 PY
 
 echo "==> Aligning"
@@ -114,7 +117,7 @@ if [ ! -f apklab-release.p12 ]; then
   keytool -genkeypair -keystore apklab-release.p12 -storetype PKCS12 \
     -storepass "$STOREPASS" -keypass "$STOREPASS" -alias "$ALIAS" \
     -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=APK Lab,O=Dev Mishari,C=YE"
+    -dname "CN=APK Lab,O=defha,C=YE"
   chmod 600 apklab-release.p12
 fi
 

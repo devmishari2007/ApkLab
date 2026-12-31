@@ -1,5 +1,22 @@
 # سجل التغييرات / Changelog
 
+## v2.2
+- مشاريع السورس: استيراد ZIP بفك آمن، شجرة ملفات وبحث وتحرير، كشف نوع
+  المشروع، تصدير ZIP معدّل.
+- تحميلات المكتبات: كتالوج رسمي المصدر بالحجم والبصمة، تنزيل بضغطة مع
+  استئناف وتحقق، ورابط مباشر من المستخدم.
+- بناء APK كامل على الهاتف لمشاريع Java: aapt2 وD8 مضمّنان، ECJ
+  وandroid.jar ينزّلان مرة واحدة ثم بناء أوفلاين، توقيع بمفتاح داخل
+  التطبيق وسجل بناء عربي. Kotlin/Gradle الكامل مؤجل ومصرّح به.
+- Source projects: safe ZIP import, file tree/search/edit, project-type
+  detection, edited-ZIP export.
+- Library downloads: official-source catalog with size and SHA-256,
+  one-tap resumable verified downloads, user direct links.
+- Full on-device APK builds for Java projects: bundled aapt2 and D8,
+  ECJ and android.jar downloaded once then offline builds, in-app
+  signing key, Arabic build log. Full Kotlin/Gradle is deferred and
+  stated as such.
+
 ## v2.1
 - سورس مكتمل يبني أوفلاين: `./fetch-deps.sh` بضغطة واحدة ينزّل كل
   المكتبات والحزم الكبيرة مرة واحدة مع استئناف وبصمة SHA-256 لكل حزمة،

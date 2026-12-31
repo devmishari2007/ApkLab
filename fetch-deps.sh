@@ -107,6 +107,15 @@ PY
   fi
 fi
 
+# On-device build tools: aapt2 arm64 (bundled as native lib so Android
+# lets the app execute it) + R8/D8 jar (dexed at build time into assets).
+fetch "aapt2 arm64-v8a (ReVanced/AOSP)" libs/jni/arm64-v8a/libaapt2.so \
+  "https://github.com/ReVanced/aapt2/releases/download/v1.1.0/aapt2-arm64-v8a" \
+  7e5ae2e1f62fc24cab14072555ffd0a1a7e1ce27e82cc1008967b835b6d8df5b
+fetch "R8/D8 8.7.18" libs/r8-8.7.18.jar \
+  "$GM/com/android/tools/r8/8.7.18/r8-8.7.18.jar" \
+  58366f77067207c39a17d469de7b05701d2877212a9c55201bcb0af43e59e903
+
 if [ "$FAIL" != 0 ]; then
   echo "لم تكتمل كل الحزم — أصلح السبب أعلاه ثم أعد ./fetch-deps.sh (الموجود السليم لن يُعاد تنزيله)." >&2
   exit 1
