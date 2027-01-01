@@ -1,5 +1,25 @@
 # سجل التغييرات / Changelog
 
+## v2.2.1
+- إصلاح دمج موارد AAR: دمج بأولوية حتمية (التطبيق ثم المكتبات
+  بترتيبها) وإزالة تعريفات values المكررة قبل aapt2، فيزول تعارض
+  styleable/SearchView بين AppCompat وMaterial. رسالة خطأ البناء
+  سطر عربي واحد وخطوة تالية، والتفاصيل الخام تحت نسخ التفاصيل.
+- «تنزيل كل الحزم مسبقًا»: كل الكتالوج (أدوات بناء + مكتبات
+  وتبعيات AndroidX) دفعة واحدة بتقدم إجمالي واستئناف وبصمات، في
+  مخزن مشترك دائم بين كل المشاريع، مع حالة كل حزمة والمساحة
+  المستخدمة والحجم الكلي قبل البدء. بعدها بناء Java أوفلاين كامل.
+- AAR resource merge fix: deterministic priority merge (app, then
+  libraries in order) deduplicating values definitions before aapt2,
+  removing the styleable/SearchView conflict between AppCompat and
+  Material. Build errors are one plain line plus a next step; raw
+  detail lives under copy-details only.
+- "Download all packages in advance": the whole catalog (build
+  tools + libraries + AndroidX transitive deps) in one resumable,
+  hash-verified pass into a shared persistent store, with per-package
+  state, used space, and total size shown before starting. Java
+  builds are then fully offline.
+
 ## v2.2
 - مشاريع السورس: استيراد ZIP بفك آمن، شجرة ملفات وبحث وتحرير، كشف نوع
   المشروع، تصدير ZIP معدّل.

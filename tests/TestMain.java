@@ -1955,6 +1955,95 @@ public class TestMain {
             catch (Exception e) { bad = true; }
             check("custom lib exe rejected", bad);
         }
+        // --- v2.2.1 AAR resource merge (duplicate styleable fix) ---
+        {
+            File appRes = new File(workDir, "merge/app/res");
+            File aar1Res = new File(workDir, "merge/aar1/res");
+            File aar2Res = new File(workDir, "merge/aar2/res");
+            for (File d : new File[]{appRes, aar1Res, aar2Res}) {
+                new File(d, "values").mkdirs();
+                new File(d, "layout").mkdirs();
+            }
+            java.nio.file.Files.write(
+                    new File(appRes, "values/values.xml").toPath(),
+                    ("<resources><string name=\"app_name\">Mine</string>"
+                    + "<color name=\"brand\">#111111</color></resources>")
+                    .getBytes("UTF-8"));
+            java.nio.file.Files.write(
+                    new File(aar1Res, "values/values.xml").toPath(),
+                    ("<resources>"
+                    + "<declare-styleable name=\"SearchView\">"
+                    + "<attr name=\"queryHint\" format=\"string\"/>"
+                    + "</declare-styleable>"
+                    + "<color name=\"brand\">#222222</color>"
+                    + "<string name=\"lib1\">one</string></resources>")
+                    .getBytes("UTF-8"));
+            java.nio.file.Files.write(
+                    new File(aar2Res, "values/values.xml").toPath(),
+                    ("<resources>"
+                    + "<declare-styleable name=\"SearchView\">"
+                    + "<attr name=\"queryHint\" format=\"reference\"/>"
+                    + "<attr name=\"iconifiedByDefault\" format=\"boolean\"/>"
+                    + "</declare-styleable>"
+                    + "<string name=\"lib1\">two</string></resources>")
+                    .getBytes("UTF-8"));
+            java.nio.file.Files.write(
+                    new File(aar1Res, "layout/main.xml").toPath(),
+                    "<LinearLayout/>".getBytes("UTF-8"));
+            java.nio.file.Files.write(
+                    new File(aar2Res, "layout/main.xml").toPath(),
+                    "<FrameLayout/>".getBytes("UTF-8"));
+            File merged = new File(workDir, "merge/out");
+            com.defha.apklab.core.ResMerger.Result mr =
+                    com.defha.apklab.core.ResMerger.merge(
+                            java.util.Arrays.asList(appRes, aar1Res, aar2Res),
+                            merged);
+            String mergedValues = new String(java.nio.file.Files
+                    .readAllBytes(new File(merged,
+                            "values/values.xml").toPath()), "UTF-8");
+            check("merge one SearchView styleable",
+                    mergedValues.split("SearchView").length == 2);
+            check("merge styleable attr union",
+                    mergedValues.contains("iconifiedByDefault")
+                            && mergedValues.contains("queryHint"));
+            check("merge app value wins",
+                    mergedValues.contains("#111111")
+                            && !mergedValues.contains("#222222"));
+            check("merge first library wins",
+                    mergedValues.contains(">one<")
+                            && !mergedValues.contains(">two<"));
+            check("merge duplicates counted", mr.duplicatesDropped >= 3);
+            check("merge layout first wins", new String(
+                    java.nio.file.Files.readAllBytes(new File(merged,
+                            "layout/main.xml").toPath()), "UTF-8")
+                    .contains("LinearLayout"));
+        }
+        // --- v2.2.1 pre-download all packages ---
+        check("catalog total size positive",
+                LibCatalog.totalCatalogSize() > 70_000_000L);
+        check("catalog has appcompat deps",
+                LibCatalog.byId("drawerlayout") != null
+                        && LibCatalog.byId("cardview") != null
+                        && LibCatalog.byId("constraintlayout") != null
+                        && LibCatalog.byId("core") != null);
+        {
+            File store = new File(workDir, "libstore");
+            store.mkdirs();
+            LibCatalog.Entry gson = LibCatalog.byId("gson");
+            check("state missing",
+                    LibCatalog.state(gson, store)
+                            == LibCatalog.State.MISSING);
+            java.nio.file.Files.write(
+                    new File(store, gson.fileName).toPath(),
+                    "stale".getBytes("UTF-8"));
+            check("state update on hash mismatch",
+                    LibCatalog.state(gson, store)
+                            == LibCatalog.State.UPDATE);
+            check("missing size counts packages",
+                    LibCatalog.missingSize(store) > 0);
+            check("store used bytes",
+                    LibCatalog.storeUsedBytes(store) == 5);
+        }
         System.out.println("ALL " + passed + " TESTS PASSED");
     }
 

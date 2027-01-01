@@ -13535,6 +13535,44 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    /** One plain Arabic line + next step; raw detail stays in copy. */
+    private void buildErrorDialog(String stage, final String detail) {
+        String d = detail == null ? "" : detail;
+        String friendly;
+        if (d.contains("conflicting value")
+                || d.contains("failed to merge resource")) {
+            friendly = "تعارضت موارد مكتبتين عند الربط. "
+                    + "جرّب البناء مرة أخرى بعد التحديث، "
+                    + "وإن تكرر انسخ التفاصيل وأرسلها.";
+        } else if (stage != null && stage.contains("aapt2")) {
+            friendly = "خطأ في موارد المشروع أو مكتباته عند مرحلة "
+                    + stage + ". راجع ملفات res، أو انسخ التفاصيل "
+                    + "واسأل الذكاء عن الخطأ.";
+        } else if (stage != null && stage.contains("ECJ")) {
+            friendly = "خطأ ترجمة في كود Java. افتح السجل لترى "
+                    + "الملف والسطر، أو اسأل الذكاء عن الخطأ.";
+        } else if (stage != null && stage.contains("D8")) {
+            friendly = "فشل تحويل الكلاسات إلى Dex، غالبًا مكتبة "
+                    + "ناقصة أو مكررة. راجع مكتبات المشروع.";
+        } else {
+            friendly = "توقف البناء عند مرحلة: " + stage
+                    + ". انسخ التفاصيل إن أردت المساعدة.";
+        }
+        final String full = "المرحلة: " + stage + "\n" + d;
+        new AlertDialog.Builder(this)
+                .setTitle("فشل البناء")
+                .setMessage(friendly)
+                .setPositiveButton("حسنًا", null)
+                .setNeutralButton("نسخ التفاصيل",
+                        new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface dlg, int w) {
+                                copyText(full);
+                                toast("نُسخت التفاصيل");
+                            }
+                        })
+                .show();
+    }
+
     private View buildSourcePage() {
         LinearLayout col = pageColumn();
         sourceCol = new LinearLayout(this);
@@ -13907,10 +13945,61 @@ public class MainActivity extends Activity {
         libsCol.removeAllViews();
         libsCol.addView(title("تحميلات المكتبات"));
         libsCol.addView(body("مكتبات وأدوات بناء من مصادرها الرسمية، الحجم والبصمة قبل الضغط، "
-                + "ولا تنزيل تلقائي. التخزين الدائم: "
+                + "ولا تنزيل تلقائي. مخزن مشترك دائم بين كل مشاريعك: "
                 + libraryDownloadsDir().getAbsolutePath()
                 + "\nلبناء APK على الهاتف تحتاج: مترجم Java وandroid.jar من هنا "
                 + "(aapt2 وD8 مضمّنان بالتطبيق)."));
+        // ---- pre-download everything (like Android Studio) ----
+        final File storeDir = libraryDownloadsDir();
+        LinearLayout allCard = card();
+        TextView allTitle = body("تنزيل كل الحزم مسبقًا");
+        allTitle.setTextColor(INK);
+        allTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        allCard.addView(allTitle);
+        final TextView allInfo = body("حجم الكتالوج كاملًا: "
+                + humanSize(LibCatalog.totalCatalogSize()) + " ("
+                + LibCatalog.totalCatalogSize() + " بايت) — كلفة البيانات "
+                + "مرة واحدة، وبعدها بناء أي مشروع Java أوفلاين كامل "
+                + "ولا يعاد تنزيل مكتبة لأي مشروع جديد."
+                + "\nالمساحة المستخدمة الآن: "
+                + humanSize(LibCatalog.storeUsedBytes(storeDir)));
+        allCard.addView(allInfo);
+        final TextView allStatus = body("");
+        allCard.addView(allStatus);
+        allCard.addView(btn("تنزيل كل الحزم مسبقًا", true,
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        downloadAllLibraries(allStatus, allInfo);
+                    }
+                }));
+        libsCol.addView(allCard);
+        bg.execute(new Runnable() {
+            public void run() {
+                final long missing = LibCatalog.missingSize(storeDir);
+                final int total = LibCatalog.catalog().size();
+                int have = 0;
+                for (LibCatalog.Entry e : LibCatalog.catalog()) {
+                    if (LibCatalog.state(e, storeDir)
+                            == LibCatalog.State.DOWNLOADED) have++;
+                }
+                final int haveF = have;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        allInfo.setText("حجم الكتالوج كاملًا: "
+                                + humanSize(LibCatalog.totalCatalogSize())
+                                + " (" + LibCatalog.totalCatalogSize()
+                                + " بايت) — كلفة البيانات مرة واحدة، "
+                                + "وبعدها بناء أي مشروع Java أوفلاين كامل."
+                                + "\nمنزّلة: " + haveF + " من " + total
+                                + " حزمة • الباقي للتنزيل: "
+                                + humanSize(missing)
+                                + "\nالمساحة المستخدمة الآن: "
+                                + humanSize(LibCatalog
+                                        .storeUsedBytes(storeDir)));
+                    }
+                });
+            }
+        });
         final EditText urlInput = input("رابط مباشر لمكتبة JAR/AAR/ZIP…", false, false);
         libsCol.addView(urlInput);
         libsCol.addView(btn("تنزيل من الرابط", false, new View.OnClickListener() {
@@ -13946,7 +14035,22 @@ public class MainActivity extends Activity {
                 c.addView(sha);
             }
             if (have != null) {
-                c.addView(body("✓ منزّلة: " + have.getAbsolutePath()));
+                boolean stale = e.zipEntry == null && e.sha256 != null
+                        && have.length() != e.size;
+                c.addView(body(stale
+                        ? "↻ تحديث متوفر — النسخة المحلية مختلفة، "
+                                + "أعد التنزيل لاستبدالها"
+                        : "✓ منزّلة: " + have.getAbsolutePath()));
+                if (stale) {
+                    final TextView st = body("");
+                    c.addView(st);
+                    c.addView(btn("تنزيل التحديث " + humanSize(e.size),
+                            true, new View.OnClickListener() {
+                                public void onClick(View v) {
+                                    downloadLibrary(e, st);
+                                }
+                            }));
+                }
                 c.addView(smallBtn("حذف", new View.OnClickListener() {
                     public void onClick(View v) {
                         have.delete();
@@ -13954,6 +14058,7 @@ public class MainActivity extends Activity {
                     }
                 }));
             } else {
+                c.addView(body("○ ناقصة — لم تُنزّل بعد"));
                 final TextView status = body("");
                 c.addView(status);
                 c.addView(btn("تنزيل " + humanSize(e.size), true,
@@ -14004,6 +14109,101 @@ public class MainActivity extends Activity {
                         }
                     });
                 }
+            }
+        });
+    }
+
+    /**
+     * Pre-download the whole catalog into the shared store, like
+     * Android Studio: sequential, resumable per package, SHA-256
+     * verified, already-downloaded packages skipped, aggregate
+     * progress. Failures are collected and named, never silent.
+     */
+    private void downloadAllLibraries(final TextView status,
+            final TextView info) {
+        status.setText("جارٍ فحص الحزم…");
+        bg.execute(new Runnable() {
+            public void run() {
+                final File dir = libraryDownloadsDir();
+                java.util.List<LibCatalog.Entry> todo =
+                        new java.util.ArrayList<LibCatalog.Entry>();
+                long totalBytes = 0;
+                for (LibCatalog.Entry e : LibCatalog.catalog()) {
+                    if (LibCatalog.state(e, dir)
+                            != LibCatalog.State.DOWNLOADED) {
+                        todo.add(e);
+                        File part = new File(dir, e.fileName + ".part");
+                        long have = part.exists() ? part.length() : 0;
+                        totalBytes += Math.max(0, e.size - have);
+                    }
+                }
+                if (todo.isEmpty()) {
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            status.setText("✓ كل الحزم منزّلة — "
+                                    + "البناء أوفلاين جاهز لأي مشروع");
+                        }
+                    });
+                    return;
+                }
+                final long totalF = totalBytes;
+                final int countF = todo.size();
+                final long[] doneBase = new long[]{0};
+                final java.util.List<String> failures =
+                        new java.util.ArrayList<String>();
+                int index = 0;
+                for (final LibCatalog.Entry e : todo) {
+                    index++;
+                    final int idx = index;
+                    final long base = doneBase[0];
+                    try {
+                        LibCatalog.download(e, dir,
+                                new LibCatalog.Progress() {
+                            public void onProgress(final long done,
+                                    long total) {
+                                runOnUiThread(new Runnable() {
+                                    public void run() {
+                                        long agg = base + done;
+                                        status.setText("تنزيل الحزم: "
+                                                + idx + "/" + countF
+                                                + " — " + e.name
+                                                + "\nالإجمالي: "
+                                                + humanSize(agg) + " / "
+                                                + humanSize(totalF)
+                                                + (totalF > 0 ? " ("
+                                                        + (agg * 100
+                                                                / totalF)
+                                                        + "%)" : ""));
+                                    }
+                                });
+                            }
+                        });
+                    } catch (Exception ex) {
+                        failures.add(e.name + ": " + err(ex));
+                    }
+                    File part = new File(dir, e.fileName + ".part");
+                    long have = part.exists() ? part.length() : 0;
+                    doneBase[0] = base + Math.max(0, e.size - have);
+                }
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (failures.isEmpty()) {
+                            toast("تم تنزيل كل الحزم");
+                            refreshLibsPage();
+                        } else {
+                            StringBuilder sb = new StringBuilder();
+                            sb.append("اكتمل مع ")
+                                    .append(failures.size())
+                                    .append(" فشل — اضغط الزر مجددًا "
+                                            + "للاستئناف:\n");
+                            for (String f : failures) {
+                                sb.append("• ").append(f).append('\n');
+                            }
+                            status.setText(sb.toString());
+                            refreshLibsPage();
+                        }
+                    }
+                });
             }
         });
     }
@@ -14114,8 +14314,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         public void run() {
                             refreshSourcePage();
-                            errorDialog("فشل البناء عند: " + be.stage,
-                                    be.getMessage());
+                            buildErrorDialog(be.stage, be.getMessage());
                         }
                     });
                 } catch (final Exception e) {

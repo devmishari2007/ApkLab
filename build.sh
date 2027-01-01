@@ -29,8 +29,8 @@ fi
 BT="$ANDROID_HOME/build-tools/34.0.0"
 ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
 OUT="${1:-$HOME/workspace/your_files/apklab/ApkLab-v2.2.apk}"
-VERSION_CODE="${VERSION_CODE:-13}"
-VERSION_NAME="${VERSION_NAME:-2.2}"
+VERSION_CODE="${VERSION_CODE:-14}"
+VERSION_NAME="${VERSION_NAME:-2.2.1}"
 
 echo "==> Checking libraries (fetch-deps; cached = no download)"
 ./fetch-deps.sh $OFFLINE

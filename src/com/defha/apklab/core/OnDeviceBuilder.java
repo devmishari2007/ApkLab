@@ -252,8 +252,16 @@ public final class OnDeviceBuilder {
         }
 
         // ---- AAR extraction ----
+        // Deterministic library order (by file name) so resource
+        // priority never depends on filesystem listing order.
+        java.util.Collections.sort(aars, new java.util.Comparator<File>() {
+            public int compare(File a, File b) {
+                return a.getName().compareToIgnoreCase(b.getName());
+            }
+        });
         List<String> extraPackages = new ArrayList<String>();
         List<File> flatZips = new ArrayList<File>();
+        List<File> aarResDirs = new ArrayList<File>();
         try {
             int ai = 0;
             for (File aar : aars) {
@@ -262,46 +270,62 @@ public final class OnDeviceBuilder {
                 SourceProjects.extractSafely(new FileInputStream(aar), dir);
                 File classes = new File(dir, "classes.jar");
                 if (classes.exists()) jars.add(classes);
+                File nestedLibs = new File(dir, "libs");
+                if (nestedLibs.isDirectory()) {
+                    File[] kids = nestedLibs.listFiles();
+                    if (kids != null) for (File k : kids) {
+                        if (k.getName().toLowerCase().endsWith(".jar")) {
+                            jars.add(k);
+                        }
+                    }
+                }
                 File aarManifest = new File(dir, "AndroidManifest.xml");
                 if (aarManifest.exists()) {
                     String ap = attr(readText(aarManifest), "package");
-                    if (ap != null && !ap.equals(pkg)) extraPackages.add(ap);
+                    if (ap != null && !ap.equals(pkg)
+                            && !extraPackages.contains(ap)) {
+                        extraPackages.add(ap);
+                    }
                 }
                 File aarRes = new File(dir, "res");
-                if (aarRes.isDirectory()) {
-                    File flat = new File(work, "aar" + ai + "-res.zip");
-                    List<String> cmd = new ArrayList<String>();
-                    cmd.add(t.aapt2.getAbsolutePath());
-                    cmd.add("compile");
-                    cmd.add("--dir");
-                    cmd.add(aarRes.getAbsolutePath());
-                    cmd.add("-o");
-                    cmd.add(flat.getAbsolutePath());
-                    runProcess(log, "تجميع موارد مكتبة " + aar.getName(), cmd);
-                    flatZips.add(flat);
-                }
+                if (aarRes.isDirectory()) aarResDirs.add(aarRes);
             }
-        } catch (BuildException e) {
-            throw e;
         } catch (Exception e) {
             throw new BuildException("فك مكتبة AAR", String.valueOf(e));
         }
 
-        // ---- resources ----
+        // ---- resources: merge app + AAR res with priority ----
+        // Compiling each AAR separately makes aapt2 link fail on
+        // duplicate values (e.g. styleable/SearchView defined by two
+        // libraries). Merge first: app wins, then libraries in order,
+        // one deterministic definition per resource.
         File genDir = new File(work, "gen");
         genDir.mkdirs();
         File unsigned = new File(work, "unsigned.apk");
-        if (resDir != null) {
+        if (resDir != null || !aarResDirs.isEmpty()) {
+            List<File> priority = new ArrayList<File>();
+            if (resDir != null) priority.add(resDir);
+            priority.addAll(aarResDirs);
+            File mergedRes = new File(work, "merged-res");
+            try {
+                ResMerger.Result mr = ResMerger.merge(priority, mergedRes);
+                log.line("دمج الموارد: " + mr.valuesKept + " قيمة و"
+                        + mr.filesCopied + " ملفًا، وأُسقط "
+                        + mr.duplicatesDropped + " تعريف مكرر");
+            } catch (Exception e) {
+                throw new BuildException("دمج موارد المكتبات",
+                        String.valueOf(e));
+            }
             File flat = new File(work, "res.zip");
             List<String> cmd = new ArrayList<String>();
             cmd.add(t.aapt2.getAbsolutePath());
             cmd.add("compile");
             cmd.add("--dir");
-            cmd.add(resDir.getAbsolutePath());
+            cmd.add(mergedRes.getAbsolutePath());
             cmd.add("-o");
             cmd.add(flat.getAbsolutePath());
             runProcess(log, "تجميع الموارد (aapt2)", cmd);
-            flatZips.add(0, flat);
+            flatZips.add(flat);
         }
         {
             List<String> cmd = new ArrayList<String>();

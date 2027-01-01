@@ -135,6 +135,101 @@ public final class LibCatalog {
                 409423L,
                 "005cf51510493a24fa48baae1a455a5258515391351a71717dd33cba95211966",
                 "Google Maven الرسمي", "مكتبة"));
+        // ---- AndroidX transitive deps (AppCompat/Material builds) ----
+        // Without these, linking AppCompat+Material resources fails on
+        // attrs owned by DrawerLayout/CardView/ConstraintLayout etc.
+        addGm(out, "core", "AndroidX Core", "1.13.1", "core-1.13.1.aar",
+                "/androidx/core/core/1.13.1/core-1.13.1.aar", 1270406L,
+                "2c27de199535675005553066597a4b20fa1eea7c228ab4ef6b32b5fe39ca1f59");
+        addGm(out, "drawerlayout", "AndroidX DrawerLayout", "1.2.0",
+                "drawerlayout-1.2.0.aar",
+                "/androidx/drawerlayout/drawerlayout/1.2.0/drawerlayout-1.2.0.aar",
+                34912L, "f4ba16c51d5182497fe128e298af930f0ec6bd5497c7440a4c67042d15dd7702");
+        addGm(out, "cardview", "AndroidX CardView", "1.0.0",
+                "cardview-1.0.0.aar",
+                "/androidx/cardview/cardview/1.0.0/cardview-1.0.0.aar",
+                22527L, "1193c04c22a3d6b5946dae9f4e8c59d6adde6a71b6bd5d87fb99d82dda1afec7");
+        addGm(out, "coordinatorlayout", "AndroidX CoordinatorLayout", "1.2.0",
+                "coordinatorlayout-1.2.0.aar",
+                "/androidx/coordinatorlayout/coordinatorlayout/1.2.0/coordinatorlayout-1.2.0.aar",
+                43965L, "779408b1aa330cd4a7adf1b2e85fd289c30e7edd2e8e42847b7d06589af715fa");
+        addGm(out, "constraintlayout", "AndroidX ConstraintLayout", "2.1.4",
+                "constraintlayout-2.1.4.aar",
+                "/androidx/constraintlayout/constraintlayout/2.1.4/constraintlayout-2.1.4.aar",
+                476596L, "0df714c0b51e54710ebf746eb469d333176bbb3cb29f80775dc3ca4eb3162512");
+        addGm(out, "customview", "AndroidX CustomView", "1.1.0",
+                "customview-1.1.0.aar",
+                "/androidx/customview/customview/1.1.0/customview-1.1.0.aar",
+                33346L, "01f76ab043770a97b054046f9815717b82ce0355c02967d16c61981359dc189a");
+        addGm(out, "viewpager2", "AndroidX ViewPager2", "1.0.0",
+                "viewpager2-1.0.0.aar",
+                "/androidx/viewpager2/viewpager2/1.0.0/viewpager2-1.0.0.aar",
+                61552L, "e95c0031d4cc247cd48196c6287e58d2cee54d9c79b85afea7c90920330275af");
+        addGm(out, "viewpager", "AndroidX ViewPager", "1.0.0",
+                "viewpager-1.0.0.aar",
+                "/androidx/viewpager/viewpager/1.0.0/viewpager-1.0.0.aar",
+                53513L, "147af4e14a1984010d8f155e5e19d781f03c1d70dfed02a8e0d18428b8fc8682");
+        addGm(out, "fragment", "AndroidX Fragment", "1.6.2",
+                "fragment-1.6.2.aar",
+                "/androidx/fragment/fragment/1.6.2/fragment-1.6.2.aar",
+                354022L, "df7ba73f377dbd7ccd28b112afd08d28b60ec2c6bc91ec658609c845442ace08");
+        addGm(out, "activity", "AndroidX Activity", "1.9.0",
+                "activity-1.9.0.aar",
+                "/androidx/activity/activity/1.9.0/activity-1.9.0.aar",
+                214105L, "46fc8e842d9a4e030dfd9e108c3bc08310f922bd7421f29f67dcaaa4adac3764");
+        addGm(out, "savedstate", "AndroidX SavedState", "1.2.1",
+                "savedstate-1.2.1.aar",
+                "/androidx/savedstate/savedstate/1.2.1/savedstate-1.2.1.aar",
+                20217L, "21a7d4bcf6bdb94ad7b9283801529300b4fbb8808ca4f191e0cdce6fd8e4705a");
+        addGm(out, "emoji2", "AndroidX Emoji2", "1.3.0",
+                "emoji2-1.3.0.aar",
+                "/androidx/emoji2/emoji2/1.3.0/emoji2-1.3.0.aar",
+                143474L, "2bf23818b23a996ddaa1b5fd5bb32129daff6bbb2dce15166e2fccdd2010b1a5");
+        addGm(out, "transition", "AndroidX Transition", "1.5.0",
+                "transition-1.5.0.aar",
+                "/androidx/transition/transition/1.5.0/transition-1.5.0.aar",
+                181561L, "0aa66a0ea406d25a1091f96a3b753b4b12e44fdc43b91ec52c17831e9c31f54b");
+        addGm(out, "vectordrawable", "AndroidX VectorDrawable", "1.1.0",
+                "vectordrawable-1.1.0.aar",
+                "/androidx/vectordrawable/vectordrawable/1.1.0/vectordrawable-1.1.0.aar",
+                33236L, "46fd633ac01b49b7fcabc263bf098c5a8b9e9a69774d234edcca04fb02df8e26");
+        addGm(out, "vectordrawable-animated",
+                "AndroidX VectorDrawable Animated", "1.1.0",
+                "vectordrawable-animated-1.1.0.aar",
+                "/androidx/vectordrawable/vectordrawable-animated/1.1.0/vectordrawable-animated-1.1.0.aar",
+                34496L, "76da2c502371d9c38054df5e2b248d00da87809ed058f3363eae87ce5e2403f8");
+        addGm(out, "interpolator", "AndroidX Interpolator", "1.0.0",
+                "interpolator-1.0.0.aar",
+                "/androidx/interpolator/interpolator/1.0.0/interpolator-1.0.0.aar",
+                7669L, "33193135a64fe21fa2c35eec6688f1a76e512606c0fc83dc1b689e37add7732a");
+        addGm(out, "cursoradapter", "AndroidX CursorAdapter", "1.0.0",
+                "cursoradapter-1.0.0.aar",
+                "/androidx/cursoradapter/cursoradapter/1.0.0/cursoradapter-1.0.0.aar",
+                10591L, "a81c8fe78815fa47df5b749deb52727ad11f9397da58b16017f4eb2c11e28564");
+        addGm(out, "versionedparcelable", "AndroidX VersionedParcelable",
+                "1.1.1", "versionedparcelable-1.1.1.aar",
+                "/androidx/versionedparcelable/versionedparcelable/1.1.1/versionedparcelable-1.1.1.aar",
+                31061L, "57e8d93260d18d5b9007c9eed3c64ad159de90c8609ebfc74a347cbd514535a4");
+        addGm(out, "loader", "AndroidX Loader", "1.1.0",
+                "loader-1.1.0.aar",
+                "/androidx/loader/loader/1.1.0/loader-1.1.0.aar",
+                30268L, "a83b597cd2409dc177f7f932f7c4082ef7b5508b69b6c4ba71607e75dbd99971");
+        addGm(out, "lifecycle-runtime", "AndroidX Lifecycle Runtime", "2.8.0",
+                "lifecycle-runtime-android-2.8.0.aar",
+                "/androidx/lifecycle/lifecycle-runtime-android/2.8.0/lifecycle-runtime-android-2.8.0.aar",
+                82071L, "6135c58fe129a784454115804df851f619bd8afaf15024f0099afe2de6be9332");
+        addGm(out, "lifecycle-common", "AndroidX Lifecycle Common", "2.8.0",
+                "lifecycle-common-2.8.0.jar",
+                "/androidx/lifecycle/lifecycle-common/2.8.0/lifecycle-common-2.8.0.jar",
+                8235L, "e26c6d7d04a490c6fdaa1415ac95797a7dcc7444be3f3ab3d9acad87dae4921c");
+        addGm(out, "annotation", "AndroidX Annotation", "1.8.0",
+                "annotation-1.8.0.jar",
+                "/androidx/annotation/annotation/1.8.0/annotation-1.8.0.jar",
+                8249L, "fe70ace6f942a5fc29045bb2fe25b4e77bdc742dc69f76ed65b39c3ae185888e");
+        addGm(out, "collection", "AndroidX Collection", "1.4.2",
+                "collection-1.4.2.jar",
+                "/androidx/collection/collection/1.4.2/collection-1.4.2.jar",
+                37629L, "28ccf80e14a1144710ab3af69fb7ca8037d938a07ee4dcdbc325b6c6c09c549c");
         return out;
     }
 
@@ -289,5 +384,65 @@ public final class LibCatalog {
         File f = new File(dir,
                 e.extractedName != null ? e.extractedName : e.fileName);
         return f.exists() && f.length() > 0 ? f : null;
+    }
+
+    private static void addGm(List<Entry> out, String id, String name,
+            String version, String fileName, String path, long size,
+            String sha256) {
+        out.add(new Entry(id, name, version, fileName, GM + path, size,
+                sha256, "Google Maven الرسمي", "مكتبة"));
+    }
+
+    /** Package state in the shared store. */
+    public enum State { DOWNLOADED, MISSING, UPDATE }
+
+    /**
+     * DOWNLOADED: usable file present and (when known) hash matches.
+     * UPDATE: a file is present but its hash differs from the catalog
+     * (older/corrupt copy — re-download replaces it). MISSING: absent
+     * (a .part file counts as missing but resumes).
+     */
+    public static State state(Entry e, File dir) {
+        File f = downloadedFile(e, dir);
+        if (f == null) return State.MISSING;
+        if (e.zipEntry != null || e.sha256 == null) {
+            return State.DOWNLOADED;
+        }
+        try {
+            return e.sha256.equals(sha256(f))
+                    ? State.DOWNLOADED : State.UPDATE;
+        } catch (Exception ex) {
+            return State.UPDATE;
+        }
+    }
+
+    /** Total catalog download size in bytes (data cost, shown first). */
+    public static long totalCatalogSize() {
+        long total = 0;
+        for (Entry e : catalog()) total += e.size;
+        return total;
+    }
+
+    /** Bytes still to download for missing/update packages. */
+    public static long missingSize(File dir) {
+        long total = 0;
+        for (Entry e : catalog()) {
+            if (state(e, dir) != State.DOWNLOADED) {
+                File part = new File(dir, e.fileName + ".part");
+                long have = part.exists() ? part.length() : 0;
+                total += Math.max(0, e.size - have);
+            }
+        }
+        return total;
+    }
+
+    /** Bytes used by the shared store directory. */
+    public static long storeUsedBytes(File dir) {
+        long total = 0;
+        File[] kids = dir.listFiles();
+        if (kids != null) {
+            for (File k : kids) if (k.isFile()) total += k.length();
+        }
+        return total;
     }
 }
